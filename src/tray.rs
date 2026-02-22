@@ -15,7 +15,7 @@ use tray_icon::{
     TrayIcon, TrayIconBuilder,
 };
 
-const BATTERY_UPDATE_INTERVAL: u64 = 300; // 5 min
+const BATTERY_UPDATE_INTERVAL: u64 = 10; // 10 seconds
 const DEVICE_FETCH_INTERVAL: Duration = Duration::from_secs(5);
 
 const BATTERY_CRITICAL_LEVEL: i32 = 10;
@@ -160,6 +160,7 @@ impl TrayApp {
             let mut last_devices = HashSet::new();
             let mut battery_update_counter = 0;
             loop {
+                let start = std::time::Instant::now();
                 let (removed_devices, connected_devices) = {
                     let mut manager = device_manager.lock();
                     manager.fetch_devices()
@@ -199,7 +200,10 @@ impl TrayApp {
                 battery_update_counter = (battery_update_counter + 1)
                     % (BATTERY_UPDATE_INTERVAL / DEVICE_FETCH_INTERVAL.as_secs());
 
-                thread::sleep(DEVICE_FETCH_INTERVAL);
+                let elapsed = start.elapsed();
+                if elapsed < DEVICE_FETCH_INTERVAL {
+                    thread::sleep(DEVICE_FETCH_INTERVAL - elapsed);
+                }
             }
         });
     }
@@ -302,6 +306,8 @@ impl TrayApp {
                     info!("{}  battery level: {}%", device.name, battery_level);
                     info!("{}  charging status: {}", device.name, is_charging);
 
+                    let old_is_charging = device.is_charging;
+
                     device.old_battery_level = device.battery_level;
                     device.battery_level = battery_level;
                     device.is_charging = is_charging;
@@ -309,7 +315,7 @@ impl TrayApp {
                     Self::check_notify(device, notify);
 
                     if device.old_battery_level != battery_level
-                        || device.is_charging != is_charging
+                        || old_is_charging != is_charging
                     {
                         if let Ok(new_icon) = Self::get_battery_icon(battery_level, is_charging) {
                             if let Some(tray_icon) = tray_icon.lock().as_mut() {
@@ -335,7 +341,8 @@ impl TrayApp {
         }
 
         if !device.is_charging
-            && (device.battery_level <= BATTERY_CRITICAL_LEVEL
+            && ((device.battery_level <= BATTERY_CRITICAL_LEVEL
+                && device.old_battery_level - device.battery_level != 0)
                 || (device.old_battery_level > BATTERY_LOW_LEVEL
                     && device.battery_level <= BATTERY_LOW_LEVEL))
         {
