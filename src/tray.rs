@@ -18,8 +18,8 @@ use tray_icon::{
 const BATTERY_UPDATE_INTERVAL: u64 = 300; // 5 min
 const DEVICE_FETCH_INTERVAL: Duration = Duration::from_secs(5);
 
-const BATTERY_CRITICAL_LEVEL: i32 = 5;
-const BATTERY_LOW_LEVEL: i32 = 15;
+const BATTERY_CRITICAL_LEVEL: i32 = 10;
+const BATTERY_LOW_LEVEL: i32 = 25;
 
 #[derive(Debug)]
 pub struct MemoryDevice {
@@ -139,7 +139,7 @@ impl TrayApp {
     }
 
     fn create_icon() -> Result<tray_icon::Icon, String> {
-        let icon = include_bytes!("../assets/mouse_white.png");
+        let icon = include_bytes!("../assets/icons/battery_unknown.png");
         let image = match image::load_from_memory(icon) {
             Ok(image) => image.into_rgba8(),
             Err(e) => return Err(format!("Failed to open icon: {}", e)),
@@ -259,14 +259,17 @@ impl TrayApp {
 
     fn get_battery_icon(battery_level: i32, is_charging: bool) -> Result<tray_icon::Icon, String> {
         let icon = match (battery_level, is_charging) {
-            (lvl, _) if lvl <= BATTERY_CRITICAL_LEVEL && !is_charging => {
-                include_bytes!("../assets/mouse_red.png").to_vec()
-            }
-            (lvl, _) if lvl <= BATTERY_LOW_LEVEL && !is_charging => {
-                include_bytes!("../assets/mouse_yellow.png").to_vec()
-            }
-
-            _ => include_bytes!("../assets/mouse_white.png").to_vec(),
+            (lvl, false) if lvl < 0 => include_bytes!("../assets/icons/battery_unknown.png").to_vec(),
+            (lvl, false) if lvl <= 25 => include_bytes!("../assets/icons/battery0.png").to_vec(),
+            (lvl, false) if lvl <= 50 => include_bytes!("../assets/icons/battery1.png").to_vec(),
+            (lvl, false) if lvl <= 75 => include_bytes!("../assets/icons/battery2.png").to_vec(),
+            (_, false) => include_bytes!("../assets/icons/battery3.png").to_vec(),
+            
+            (lvl, true) if lvl < 0 => include_bytes!("../assets/icons/battery_unknown.png").to_vec(),
+            (lvl, true) if lvl <= 25 => include_bytes!("../assets/icons/battery0_chrg.png").to_vec(),
+            (lvl, true) if lvl <= 50 => include_bytes!("../assets/icons/battery1_chrg.png").to_vec(),
+            (lvl, true) if lvl <= 75 => include_bytes!("../assets/icons/battery2_chrg.png").to_vec(),
+            (_, true) => include_bytes!("../assets/icons/battery3_chrg.png").to_vec(),
         };
 
         let image = match image::load_from_memory(&icon) {
@@ -338,8 +341,8 @@ impl TrayApp {
         {
             info!("{}: Battery low ({}%)", device.name, device.battery_level);
             let _ = notify.battery_low(&device.name, device.battery_level);
-        } else if device.old_battery_level <= 99
-            && device.battery_level == 100
+        } else if device.old_battery_level <= 80
+            && device.battery_level == 81
             && device.is_charging
         {
             info!(
